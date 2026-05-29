@@ -1,0 +1,4 @@
+Django>=4.2,<5.0
+ultralytics>=8.0.0
+opencv-python>=4.8.0
+yt-dlp>=2024.7.0

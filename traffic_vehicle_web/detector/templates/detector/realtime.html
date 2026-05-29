@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Traffic Vision | Realtime Test</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    />
+    <style>
+        :root {
+            --bg: #0c1416;
+            --bg-soft: #172428;
+            --ink: #f4f0ea;
+            --muted: #b8c5c9;
+            --accent: #ffb347;
+            --accent-2: #7ee8fa;
+            --card: #15262b;
+            --line: rgba(246, 243, 236, 0.12);
+            --shadow: 0 24px 60px rgba(6, 14, 16, 0.45);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Space Grotesk", "Segoe UI", sans-serif;
+            color: var(--ink);
+            background: radial-gradient(circle at 12% 18%, #1b373d 0%, #0b1517 55%, #070f12 100%);
+            min-height: 100vh;
+        }
+        .page { position: relative; overflow: hidden; }
+        .glow {
+            position: absolute;
+            width: 420px;
+            height: 420px;
+            background: radial-gradient(circle, rgba(126, 232, 250, 0.35) 0%, rgba(126, 232, 250, 0) 70%);
+            filter: blur(10px);
+            top: -120px;
+            right: -120px;
+            animation: drift 12s ease-in-out infinite;
+        }
+        .glow.secondary {
+            width: 360px;
+            height: 360px;
+            background: radial-gradient(circle, rgba(255, 179, 71, 0.3) 0%, rgba(255, 179, 71, 0) 70%);
+            bottom: -140px;
+            left: -120px;
+            animation-delay: 2s;
+        }
+        @keyframes drift {
+            0%, 100% { transform: translate(0, 0); }
+            50% { transform: translate(-18px, 24px); }
+        }
+        .wrapper {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 32px 20px 64px;
+            position: relative;
+            z-index: 1;
+        }
+        .hero {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 24px;
+            align-items: center;
+            padding: 32px;
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            background: linear-gradient(130deg, rgba(21, 38, 43, 0.92), rgba(10, 20, 22, 0.92));
+            box-shadow: var(--shadow);
+        }
+        .hero h1 {
+            font-family: "Playfair Display", "Times New Roman", serif;
+            font-size: clamp(2rem, 4vw, 3rem);
+            margin: 0 0 12px;
+            letter-spacing: 0.4px;
+        }
+        .hero p {
+            color: var(--muted);
+            line-height: 1.7;
+            margin: 0 0 16px;
+        }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(126, 232, 250, 0.5);
+            color: var(--accent-2);
+            font-size: 0.82rem;
+            text-transform: uppercase;
+            letter-spacing: 0.18em;
+        }
+        .cta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 18px 0 6px;
+        }
+        .cta {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 16px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 179, 71, 0.5);
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            background: rgba(10, 20, 22, 0.6);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .cta.primary {
+            border-color: rgba(126, 232, 250, 0.6);
+            color: #04151a;
+            background: linear-gradient(135deg, #7ee8fa, #87f6c5);
+        }
+        .cta:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 26px rgba(11, 22, 26, 0.35);
+        }
+        .hero-card {
+            background: rgba(6, 13, 15, 0.75);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 20px;
+            display: grid;
+            gap: 14px;
+        }
+        .control-card {
+            background: rgba(10, 20, 22, 0.75);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 14px;
+            display: grid;
+            gap: 10px;
+        }
+        .control-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .control-row input[type="range"] {
+            width: 100%;
+        }
+        .form-grid {
+            display: grid;
+            gap: 12px;
+        }
+        label { font-size: 0.95rem; }
+        input[type="file"], input[type="url"] {
+            padding: 12px 14px;
+            border: 1px dashed rgba(126, 232, 250, 0.6);
+            border-radius: 12px;
+            background: rgba(9, 19, 22, 0.8);
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+        .divider {
+            text-align: center;
+            color: rgba(246, 243, 236, 0.5);
+            font-size: 0.85rem;
+            letter-spacing: 0.2em;
+        }
+        button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #ffb347, #ff7b57);
+            color: #1a0e06;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        button:hover {
+            transform: translateY(-2px) scale(1.01);
+            box-shadow: 0 12px 24px rgba(255, 123, 87, 0.35);
+        }
+        .note {
+            font-size: 0.85rem;
+            color: rgba(246, 243, 236, 0.55);
+        }
+        .results {
+            margin-top: 32px;
+            display: grid;
+            gap: 20px;
+        }
+        .video-card {
+            background: rgba(19, 41, 46, 0.85);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 12px;
+        }
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+        canvas {
+            width: 100%;
+            height: 220px;
+            border-radius: 12px;
+            background: rgba(8, 14, 16, 0.8);
+        }
+        .video-card h3 {
+            margin: 6px 0 12px;
+            font-size: 1rem;
+        }
+        img {
+            width: 100%;
+            max-height: 420px;
+            border-radius: 12px;
+            box-shadow: 0 18px 32px rgba(0, 0, 0, 0.35);
+            background: #050a0c;
+        }
+        .stats {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 16px 18px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, rgba(126, 232, 250, 0.2), rgba(255, 179, 71, 0.15));
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-weight: 600;
+        }
+        .error {
+            padding: 12px 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 123, 87, 0.6);
+            background: rgba(255, 123, 87, 0.12);
+            color: #ffd3c7;
+        }
+        a { color: var(--accent-2); text-decoration: none; font-weight: 600; }
+        footer {
+            margin-top: 32px;
+            text-align: center;
+            color: rgba(246, 243, 236, 0.6);
+            font-size: 0.85rem;
+        }
+        @media (max-width: 720px) {
+            .hero { padding: 24px; }
+            .stats { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="glow"></div>
+        <div class="glow secondary"></div>
+        <div class="wrapper">
+            <section class="hero">
+                <div>
+                    <span class="pill">Realtime Test</span>
+                    <h1>Thu nghiem nhan dang phuong tien tren video</h1>
+                    <p>
+                        Tai len video hoac dan link YouTube. He thong se xu ly va
+                        stream khung hinh gan nhan ngay tren trinh duyet.
+                    </p>
+                    <div class="cta-row">
+                        <a class="cta" href="/">Chuyen sang anh</a>
+                        <a class="cta primary" href="/realtime/">Dang o realtime</a>
+                    </div>
+                </div>
+                <div class="hero-card">
+                    <form class="form-grid" method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <label for="video-upload">Upload video (mp4, mov, avi)</label>
+                        <input id="video-upload" type="file" name="video" accept="video/*" />
+
+                        <div class="divider">HOAC</div>
+
+                        <label for="youtube-url">Link YouTube</label>
+                        <input id="youtube-url" type="url" name="youtube_url" placeholder="https://www.youtube.com/watch?v=..." />
+
+                        <button type="submit">Bat dau xu ly</button>
+                        <div class="note">
+                            Luu y: Day la stream khung hinh, khong tao file ket qua.
+                        </div>
+                    </form>
+                    <div class="control-card">
+                        <strong>Dieu chinh vach dem (len/xuong)</strong>
+                        <div class="control-row">
+                            <input id="line-slider" type="range" min="10" max="90" value="60" />
+                            <span id="line-value">60%</span>
+                        </div>
+                        <div class="note">Keo thanh truot de thay doi vi tri vach dem.</div>
+                        <button type="button" id="reset-counts">Reset dem</button>
+                        <div class="note" id="reset-status"></div>
+                    </div>
+                </div>
+            </section>
+
+            {% if error %}
+                <section class="results">
+                    <div class="error">{{ error }}</div>
+                </section>
+            {% endif %}
+
+            {% if stream_url %}
+                <section class="results">
+                    <div class="video-card">
+                        <h3>Stream ket qua</h3>
+                        <img src="{{ stream_url }}" alt="Stream ket qua" />
+                    </div>
+                    <div class="chart-grid">
+                        <div class="video-card">
+                            <h3>Thong ke theo loai</h3>
+                            <canvas id="count-chart" width="480" height="240"></canvas>
+                            <div id="count-list" class="note"></div>
+                        </div>
+                        <div class="video-card">
+                            <h3>Tong luot theo thoi gian</h3>
+                            <canvas id="trend-chart" width="480" height="240"></canvas>
+                            <div class="note">Cap nhat theo tung giay (window 60s).</div>
+                        </div>
+                        <div class="video-card">
+                            <h3>Mat do xuat hien (heatmap)</h3>
+                            <canvas id="heatmap" width="480" height="240"></canvas>
+                            <div class="note">Bieu do duoi khung; day la tong hop vi tri tu khung gan nhat.</div>
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+
+            <footer>Powered by YOLO - AI Traffic Vision</footer>
+        </div>
+    </div>
+    <script>
+        const slider = document.getElementById("line-slider");
+        const lineValue = document.getElementById("line-value");
+        const countList = document.getElementById("count-list");
+        const chart = document.getElementById("count-chart");
+        const ctx = chart ? chart.getContext("2d") : null;
+        const trendChart = document.getElementById("trend-chart");
+        const trendCtx = trendChart ? trendChart.getContext("2d") : null;
+        const heatmap = document.getElementById("heatmap");
+        const heatmapCtx = heatmap ? heatmap.getContext("2d") : null;
+        const resetButton = document.getElementById("reset-counts");
+        const resetStatus = document.getElementById("reset-status");
+        const trendData = [];
+
+        function getCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+            return "";
+        }
+
+        async function updateLine() {
+            if (!slider) return;
+            const lineY = Number(slider.value) / 100;
+            lineValue.textContent = `${slider.value}%`;
+
+            await fetch("/realtime/line/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({ line_y: lineY }),
+            });
+        }
+
+        async function resetCounts() {
+            if (!resetStatus) return;
+            resetStatus.textContent = "Dang reset...";
+            try {
+                const response = await fetch("/realtime/reset/", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                    },
+                    body: JSON.stringify({}),
+                });
+                if (!response.ok) {
+                    resetStatus.textContent = "Khong reset duoc. Thu lai.";
+                    return;
+                }
+                resetStatus.textContent = "Da reset dem.";
+                pollStats();
+            } catch (err) {
+                resetStatus.textContent = "Khong reset duoc. Thu lai.";
+            }
+        }
+
+        function drawChart(counts) {
+            if (!ctx) return;
+            const labels = Object.keys(counts);
+            const values = Object.values(counts);
+            const maxValue = Math.max(1, ...values);
+
+            ctx.clearRect(0, 0, chart.width, chart.height);
+            ctx.fillStyle = "#0b1417";
+            ctx.fillRect(0, 0, chart.width, chart.height);
+
+            const barWidth = (chart.width - 40) / labels.length;
+            labels.forEach((label, index) => {
+                const x = 20 + index * barWidth;
+                const barHeight = (values[index] / maxValue) * (chart.height - 50);
+                const y = chart.height - barHeight - 30;
+
+                ctx.fillStyle = "#7ee8fa";
+                ctx.fillRect(x, y, barWidth * 0.6, barHeight);
+                ctx.fillStyle = "#f4f0ea";
+                ctx.font = "12px Space Grotesk";
+                ctx.fillText(label, x, chart.height - 12);
+                ctx.fillText(values[index], x, y - 6);
+            });
+        }
+
+        function drawTrend(total) {
+            if (!trendCtx || !trendChart) return;
+            const now = Date.now();
+            trendData.push({ t: now, v: total });
+            const cutoff = now - 60 * 1000;
+            while (trendData.length && trendData[0].t < cutoff) {
+                trendData.shift();
+            }
+
+            trendCtx.clearRect(0, 0, trendChart.width, trendChart.height);
+            trendCtx.fillStyle = "#0b1417";
+            trendCtx.fillRect(0, 0, trendChart.width, trendChart.height);
+
+            const maxValue = Math.max(1, ...trendData.map((item) => item.v));
+            const padding = 24;
+            const width = trendChart.width - padding * 2;
+            const height = trendChart.height - padding * 2;
+
+            trendCtx.strokeStyle = "#ffb347";
+            trendCtx.lineWidth = 2;
+            trendCtx.beginPath();
+            trendData.forEach((item, idx) => {
+                const x = padding + (idx / Math.max(1, trendData.length - 1)) * width;
+                const y = padding + height - (item.v / maxValue) * height;
+                if (idx === 0) {
+                    trendCtx.moveTo(x, y);
+                } else {
+                    trendCtx.lineTo(x, y);
+                }
+            });
+            trendCtx.stroke();
+
+            trendCtx.fillStyle = "#f4f0ea";
+            trendCtx.font = "12px Space Grotesk";
+            trendCtx.fillText(`Max: ${maxValue}`, padding, 16);
+            trendCtx.fillText(`Now: ${total}`, trendChart.width - 80, 16);
+        }
+
+        function drawHeatmap(points) {
+            if (!heatmapCtx || !heatmap) return;
+            heatmapCtx.clearRect(0, 0, heatmap.width, heatmap.height);
+            heatmapCtx.fillStyle = "#0b1417";
+            heatmapCtx.fillRect(0, 0, heatmap.width, heatmap.height);
+
+            points.forEach((point) => {
+                const x = point.x * heatmap.width;
+                const y = point.y * heatmap.height;
+                const radius = 28;
+                const gradient = heatmapCtx.createRadialGradient(x, y, 0, x, y, radius);
+                gradient.addColorStop(0, "rgba(255, 179, 71, 0.65)");
+                gradient.addColorStop(1, "rgba(255, 179, 71, 0)");
+                heatmapCtx.fillStyle = gradient;
+                heatmapCtx.beginPath();
+                heatmapCtx.arc(x, y, radius, 0, Math.PI * 2);
+                heatmapCtx.fill();
+            });
+        }
+
+        async function pollStats() {
+            if (!countList) return;
+            try {
+                const response = await fetch("/realtime/stats/");
+                if (!response.ok) return;
+                const data = await response.json();
+                const counts = data.counts || {};
+                countList.textContent = Object.entries(counts)
+                    .map(([key, value]) => `${key}: ${value}`)
+                    .join(" | ");
+                drawChart(counts);
+                drawTrend(data.total || 0);
+                drawHeatmap(data.points || []);
+            } catch (err) {
+                // ignore polling errors
+            }
+        }
+
+        if (slider) {
+            slider.addEventListener("input", updateLine);
+            updateLine();
+        }
+
+        if (resetButton) {
+            resetButton.addEventListener("click", resetCounts);
+        }
+
+        if (countList) {
+            setInterval(pollStats, 1000);
+            pollStats();
+        }
+    </script>
+</body>
+</html>

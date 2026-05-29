@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Traffic Vision</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    />
+    <style>
+        :root {
+            --bg: #0d1b1e;
+            --bg-soft: #11262a;
+            --ink: #f6f3ec;
+            --muted: #c8d4d8;
+            --accent: #ffb347;
+            --accent-2: #7ee8fa;
+            --card: #13292e;
+            --line: rgba(246, 243, 236, 0.12);
+            --shadow: 0 24px 60px rgba(6, 14, 16, 0.45);
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            font-family: "Space Grotesk", "Segoe UI", sans-serif;
+            color: var(--ink);
+            background: radial-gradient(circle at 10% 20%, #1b3a3f 0%, #0b1517 45%, #071013 100%);
+            min-height: 100vh;
+        }
+        .page {
+            position: relative;
+            overflow: hidden;
+        }
+        .glow {
+            position: absolute;
+            width: 480px;
+            height: 480px;
+            background: radial-gradient(circle, rgba(255, 179, 71, 0.35) 0%, rgba(255, 179, 71, 0) 70%);
+            filter: blur(10px);
+            top: -120px;
+            right: -140px;
+            animation: drift 14s ease-in-out infinite;
+        }
+        .glow.secondary {
+            width: 360px;
+            height: 360px;
+            background: radial-gradient(circle, rgba(126, 232, 250, 0.35) 0%, rgba(126, 232, 250, 0) 70%);
+            bottom: -120px;
+            left: -100px;
+            animation-delay: 2s;
+        }
+        @keyframes drift {
+            0%, 100% { transform: translate(0, 0); }
+            50% { transform: translate(-18px, 24px); }
+        }
+        .wrapper {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 32px 20px 64px;
+            position: relative;
+            z-index: 1;
+        }
+        .hero {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 24px;
+            align-items: center;
+            padding: 32px;
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            background: linear-gradient(130deg, rgba(19, 41, 46, 0.9), rgba(13, 27, 30, 0.9));
+            box-shadow: var(--shadow);
+        }
+        .hero h1 {
+            font-family: "Playfair Display", "Times New Roman", serif;
+            font-size: clamp(2rem, 4vw, 3.2rem);
+            margin: 0 0 12px;
+            letter-spacing: 0.5px;
+        }
+        .hero p {
+            color: var(--muted);
+            line-height: 1.7;
+            margin: 0 0 20px;
+        }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 179, 71, 0.5);
+            color: var(--accent);
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.18em;
+        }
+        .cta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 20px 0 6px;
+        }
+        .cta {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 16px;
+            border-radius: 999px;
+            border: 1px solid rgba(126, 232, 250, 0.5);
+            color: var(--accent-2);
+            text-decoration: none;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            background: rgba(13, 27, 30, 0.6);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .cta.primary {
+            border-color: rgba(255, 179, 71, 0.6);
+            color: #1a0e06;
+            background: linear-gradient(135deg, #ffb347, #ff7b57);
+        }
+        .cta:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 26px rgba(11, 22, 26, 0.35);
+        }
+        .hero-card {
+            background: rgba(7, 16, 19, 0.7);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 20px;
+        }
+        .upload-form {
+            display: grid;
+            gap: 12px;
+        }
+        .upload-form input[type="file"] {
+            padding: 14px;
+            border: 1px dashed rgba(126, 232, 250, 0.6);
+            border-radius: 12px;
+            background: rgba(9, 19, 22, 0.8);
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+        .upload-form button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #ffb347, #ff7b57);
+            color: #1a0e06;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .upload-form button:hover {
+            transform: translateY(-2px) scale(1.01);
+            box-shadow: 0 12px 24px rgba(255, 123, 87, 0.35);
+        }
+        .feature-grid {
+            margin-top: 24px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+        }
+        .feature {
+            background: var(--card);
+            border-radius: 16px;
+            padding: 16px;
+            border: 1px solid var(--line);
+        }
+        .feature h3 {
+            margin: 0 0 8px;
+            font-size: 1rem;
+        }
+        .feature p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        .results {
+            margin-top: 32px;
+            display: grid;
+            gap: 20px;
+        }
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 16px;
+        }
+        .image-card {
+            background: rgba(19, 41, 46, 0.8);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 12px;
+            text-align: center;
+        }
+        .image-card h3 {
+            margin: 8px 0 12px;
+            font-size: 1rem;
+        }
+        .image-card img {
+            width: 100%;
+            max-height: 420px;
+            object-fit: cover;
+            border-radius: 12px;
+            box-shadow: 0 18px 32px rgba(0, 0, 0, 0.35);
+        }
+        .stats {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 16px 18px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, rgba(126, 232, 250, 0.2), rgba(255, 179, 71, 0.15));
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-weight: 600;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+            font-size: 0.95rem;
+            overflow: hidden;
+            border-radius: 14px;
+            border: 1px solid var(--line);
+            background: rgba(10, 20, 23, 0.8);
+        }
+        th, td {
+            padding: 10px 12px;
+            text-align: center;
+            border-bottom: 1px solid rgba(246, 243, 236, 0.08);
+        }
+        th {
+            background: rgba(18, 38, 43, 0.8);
+            font-weight: 600;
+        }
+        tbody tr:hover {
+            background: rgba(126, 232, 250, 0.08);
+        }
+        footer {
+            margin-top: 32px;
+            text-align: center;
+            color: rgba(246, 243, 236, 0.6);
+            font-size: 0.85rem;
+        }
+        @media (max-width: 720px) {
+            .hero {
+                padding: 24px;
+            }
+            .stats {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="glow"></div>
+        <div class="glow secondary"></div>
+        <div class="wrapper">
+            <section class="hero">
+                <div>
+                    <span class="pill">AI Vision Lab</span>
+                    <h1>Phat hien va phan tich luu luong giao thong tu anh street-level</h1>
+                    <p>
+                        Mon hoc Tri tue nhan tao nang cao. Tai day, mo hinh YOLO
+                        tu dong phat hien phuong tien va trich xuat thong tin quan
+                        trong tu anh do thi.
+                    </p>
+                    <div class="cta-row">
+                        <a class="cta primary" href="/">Che do anh</a>
+                        <a class="cta" href="/realtime/">Chuyen sang realtime</a>
+                    </div>
+                    <div class="feature-grid">
+                        <div class="feature">
+                            <h3>Phat hien nhanh</h3>
+                            <p>Do tin cay, hien thi box va thong tin chi tiet tung phuong tien.</p>
+                        </div>
+                        <div class="feature">
+                            <h3>Thong ke ro rang</h3>
+                            <p>Bang ket qua tu dong cap nhat de phuc vu phan tich.</p>
+                        </div>
+                        <div class="feature">
+                            <h3>Giao dien hien dai</h3>
+                            <p>Tap trung vao hinh anh, thong tin ngn gon, de thao tac.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="hero-card">
+                    <form class="upload-form" method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <label for="image-upload">Tai anh de bat dau du doan</label>
+                        <input id="image-upload" type="file" name="image" accept="image/*" required />
+                        <button type="submit">Phan tich ngay</button>
+                    </form>
+                </div>
+            </section>
+
+            {% if uploaded_image_url and result_image_url %}
+                <section class="results">
+                    <div class="result-grid">
+                        <div class="image-card">
+                            <h3>Anh goc</h3>
+                            <img src="{{ uploaded_image_url }}" alt="Anh goc" />
+                        </div>
+                        <div class="image-card">
+                            <h3>Anh ket qua</h3>
+                            <img src="{{ result_image_url }}" alt="Anh ket qua" />
+                        </div>
+                    </div>
+
+                    <div class="stats">
+                        <span>Tong so phuong tien phat hien: {{ total_detections }}</span>
+                        <span>Muc luu luong: {{ traffic_level }}</span>
+                        <span>Mo hinh: YOLO | Anh dau vao: Street-level</span>
+                    </div>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>STT</th>
+                                <th>Loai phuong tien</th>
+                                <th>Confidence</th>
+                                <th>x1</th>
+                                <th>y1</th>
+                                <th>x2</th>
+                                <th>y2</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% if detections %}
+                                {% for det in detections %}
+                                    <tr>
+                                        <td>{{ det.stt }}</td>
+                                        <td>{{ det.label }}</td>
+                                        <td>{{ det.confidence }}</td>
+                                        <td>{{ det.x1 }}</td>
+                                        <td>{{ det.y1 }}</td>
+                                        <td>{{ det.x2 }}</td>
+                                        <td>{{ det.y2 }}</td>
+                                    </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="7">Khong phat hien phuong tien nao.</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </section>
+            {% endif %}
+
+            <footer>Powered by YOLO - AI Traffic Vision</footer>
+        </div>
+    </div>
+</body>
+</html>
