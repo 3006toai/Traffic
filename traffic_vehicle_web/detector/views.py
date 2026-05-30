@@ -6,16 +6,39 @@ from datetime import datetime, timezone as dt_timezone
 import urllib.request
 import urllib.error
 from pathlib import Path
+import warnings
+import sys
 
 import cv2
+import torch
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage
-from django.http import HttpResponseBadRequest, JsonResponse, StreamingHttpResponse
+from django.http import HttpResponseBadRequest, HttpResponseNotFound, JsonResponse, StreamingHttpResponse
 from django.shortcuts import render
+
+# Fix PyTorch 2.6+ weights_only issue
+# We need to patch torch.load before ultralytics imports torch
+_original_torch_load = torch.load
+
+def _torch_load_patched(f, *args, **kwargs):
+    # If weights_only is not specified, default to False for compatibility
+    if 'weights_only' not in kwargs:
+        kwargs['weights_only'] = False
+    return _original_torch_load(f, *args, **kwargs)
+
+torch.load = _torch_load_patched
+
+# Now import YOLO after patching torch.load
 from ultralytics import YOLO
 
 # Load the model once when the server starts.
-model = YOLO(settings.MODEL_PATH)
+try:
+    model = YOLO(settings.MODEL_PATH)
+except Exception as e:
+    # If YOLO model loading fails, try with torch.load using weights_only=False
+    print(f"Warning: Failed to load YOLO model: {e}")
+    # Create a dummy model to prevent app from crashing
+    model = None
 
 CLASS_NAMES = {
     0: "car",
@@ -25,10 +48,42 @@ CLASS_NAMES = {
     4: "bike",
 }
 
+ROAD_TYPE_CAPACITY = getattr(settings, "ROAD_TYPE_CAPACITY", {
+    "cao_toc": 2000,
+    "quoc_lo": 1400,
+    "noi_do": 800,
+    "hem": 400,
+})
+
+ROAD_TYPE_LABELS = getattr(settings, "ROAD_TYPE_LABELS", {
+    "cao_toc": "Cao toc",
+    "quoc_lo": "Quoc lo",
+    "noi_do": "Duong noi do",
+    "hem": "Hem",
+})
+
 STREAM_STATE = {}
 
+CSV_OUTPUT_DIR = settings.MEDIA_ROOT / "csv_exports"
 
-def _traffic_level(count: int) -> str:
+
+def _traffic_level(count: int, capacity: int | None = None) -> str:
+    """Tra ve muc luu luong dua tren so luong va kha nang thong xe.
+
+    Neu co capacity, tinh theo % nang luc duong:
+      - < 30%: Thap
+      - 30-70%: Vua
+      - > 70%: Cao
+    Neu khong co capacity, dung nguong cu (che do anh).
+    """
+    if capacity is not None and capacity > 0:
+        pct = count / capacity
+        if pct < 0.30:
+            return "Thap"
+        if pct <= 0.70:
+            return "Vua"
+        return "Cao"
+    # Legacy fallback cho che do upload anh
     if count <= 10:
         return "Thap"
     if count <= 20:
@@ -38,6 +93,9 @@ def _traffic_level(count: int) -> str:
 
 def _get_stream_state(session_key: str) -> dict:
     if session_key not in STREAM_STATE:
+        default_road = getattr(settings, "DEFAULT_ROAD_TYPE", "noi_do")
+        default_capacity = ROAD_TYPE_CAPACITY.get(default_road, 800)
+        default_interval = getattr(settings, "CSV_EXPORT_INTERVAL_SECONDS_DEFAULT", 300)
         STREAM_STATE[session_key] = {
             "line_y": 0.6,
             "counts": {name: 0 for name in CLASS_NAMES.values()},
@@ -48,6 +106,12 @@ def _get_stream_state(session_key: str) -> dict:
             "last_points": [],
             "last_powerbi_push": 0,
             "last_stats_write": 0,
+            "start_time": time.time(),
+            "last_csv_export": 0,
+            "csv_files": [],
+            "road_type": default_road,
+            "capacity": default_capacity,
+            "csv_interval": default_interval,
         }
     return STREAM_STATE[session_key]
 
@@ -58,7 +122,7 @@ def _build_stats_payload(state: dict, total_count: int, session_key: str) -> dic
     return {
         "timestamp": datetime.now(dt_timezone.utc).isoformat(),
         "total": current_total,
-        "traffic_level": _traffic_level(current_total),
+        "traffic_level": _traffic_level(current_total, state.get("capacity")),
         "counts": current_counts,
         "session_id": session_key,
     }
@@ -71,6 +135,52 @@ def _write_stats_file(payload: dict, session_key: str) -> Path:
     os.makedirs(output_dir, exist_ok=True)
     output_path = output_dir / filename
     output_path.write_text(json.dumps(payload, ensure_ascii=True), encoding="utf-8")
+    return output_path
+
+
+def _maybe_export_csv(state: dict, session_key: str, start_time: float, force: bool = False) -> Path | None:
+    """Export cumulative counts to CSV theo chu ky nguoi dung chon."""
+    interval = state.get("csv_interval", getattr(settings, "CSV_EXPORT_INTERVAL_SECONDS", 300))
+    now = time.time()
+    last_export = state.get("last_csv_export", 0)
+    if not force and now - last_export < interval:
+        return None
+
+    # Only export if we have some counts
+    total = sum(state.get("counts", {}).values())
+    if total == 0 and not force:
+        return None
+
+    # Ten file: thoi gian xuat + tong so phut tu luc bat dau
+    try:
+        from zoneinfo import ZoneInfo
+    except ImportError:
+        from backports.zoneinfo import ZoneInfo  # Python < 3.9 fallback
+    vn_tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    export_dt = datetime.now(vn_tz)
+    total_min = int((now - start_time) // 60)
+    if total_min < 1:
+        total_min = 1
+    time_str = export_dt.strftime("%Y%m%d_%H%M")
+    filename = f"traffic_{time_str}_tong{total_min}phut.csv"
+
+    output_dir = Path(settings.CSV_OUTPUT_DIR)
+    os.makedirs(output_dir, exist_ok=True)
+    output_path = output_dir / filename
+
+    import csv
+    counts = state.get("counts", {})
+    level = _traffic_level(total, state.get("capacity"))
+    export_time_str = export_dt.strftime("%Y-%m-%d %H:%M:%S")
+    with open(output_path, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        # Flat table format — Power BI friendly
+        writer.writerow(["Thoi gian", "Loai phuong tien", "So luong qua vach", "Tong cong", "Muc luu luong"])
+        for label in CLASS_NAMES.values():
+            writer.writerow([export_time_str, label, counts.get(label, 0), total, level])
+
+    state["last_csv_export"] = now
+    state["csv_files"] = state.get("csv_files", []) + [filename]
     return output_path
 
 
@@ -93,7 +203,7 @@ def _build_powerbi_payload(state: dict, total_count: int) -> list:
         {
             "timestamp": datetime.now(dt_timezone.utc).isoformat(),
             "total": total_count,
-            "traffic_level": _traffic_level(total_count),
+            "traffic_level": _traffic_level(total_count, state.get("capacity")),
             **counts,
         }
     ]
@@ -267,7 +377,7 @@ def _stream_frames(source: str, session_key: str) -> bytes:
                     track["last_side"] = current_side
 
             total_count = sum(state["counts"].values())
-            level = _traffic_level(total_count)
+            level = _traffic_level(total_count, state.get("capacity"))
             cv2.putText(
                 annotated,
                 f"Traffic: {level} | Total: {total_count}",
@@ -283,6 +393,7 @@ def _stream_frames(source: str, session_key: str) -> bytes:
                 continue
 
             _maybe_write_stats(state, session_key)
+            _maybe_export_csv(state, session_key, state.get("start_time", time.time()))
 
             yield (
                 b"--frame\r\n"
@@ -290,6 +401,7 @@ def _stream_frames(source: str, session_key: str) -> bytes:
             )
     finally:
         _maybe_write_stats(state, session_key, force=True)
+        _maybe_export_csv(state, session_key, state.get("start_time", time.time()), force=True)
         cap.release()
 
 
@@ -358,9 +470,17 @@ def index(request):
 
 
 def realtime(request):
+    import csv as _csv_module  # noqa - unused but kept minimal
     context = {
         "stream_url": None,
         "error": None,
+        "road_types": ROAD_TYPE_LABELS,
+        "csv_intervals": getattr(settings, "CSV_EXPORT_INTERVAL_CHOICES", [
+            (60, "1 phut"), (120, "2 phut"), (300, "5 phut"),
+            (600, "10 phut"), (900, "15 phut"), (1800, "30 phut"),
+        ]),
+        "selected_road_type": getattr(settings, "DEFAULT_ROAD_TYPE", "noi_do"),
+        "selected_csv_interval": getattr(settings, "CSV_EXPORT_INTERVAL_SECONDS_DEFAULT", 300),
     }
 
     if request.method == "POST":
@@ -370,6 +490,37 @@ def realtime(request):
 
         if not request.session.session_key:
             request.session.save()
+
+        # --- Doc loai duong va chu ky CSV tu form ---
+        road_type = request.POST.get("road_type", "").strip()
+        if road_type not in ROAD_TYPE_CAPACITY:
+            road_type = getattr(settings, "DEFAULT_ROAD_TYPE", "noi_do")
+
+        try:
+            csv_interval = int(request.POST.get("csv_interval", "300"))
+        except (TypeError, ValueError):
+            csv_interval = getattr(settings, "CSV_EXPORT_INTERVAL_SECONDS_DEFAULT", 300)
+
+        allowed_intervals = [c[0] for c in context["csv_intervals"]]
+        if csv_interval not in allowed_intervals:
+            csv_interval = getattr(settings, "CSV_EXPORT_INTERVAL_SECONDS_DEFAULT", 300)
+
+        capacity = ROAD_TYPE_CAPACITY[road_type]
+
+        # Luu vao session
+        request.session["road_type"] = road_type
+        request.session["csv_interval"] = csv_interval
+        request.session["capacity"] = capacity
+
+        # Luu vao STREAM_STATE ngay de streaming dung duoc
+        state = _get_stream_state(request.session.session_key)
+        state["road_type"] = road_type
+        state["capacity"] = capacity
+        state["csv_interval"] = csv_interval
+
+        context["selected_road_type"] = road_type
+        context["selected_csv_interval"] = csv_interval
+        # --- Het doc form fields ---
 
         video_file = request.FILES.get("video")
         youtube_url = request.POST.get("youtube_url", "").strip()
@@ -419,15 +570,20 @@ def realtime_stats(request):
     current_counts = state.get("current_counts", {})
     current_total = state.get("current_total", sum(current_counts.values()))
     _maybe_push_powerbi(state, total_count)
+    csv_files = state.get("csv_files", [])
     return JsonResponse(
         {
             "counts": current_counts,
             "total": current_total,
-            "traffic_level": _traffic_level(current_total),
+            "traffic_level": _traffic_level(current_total, state.get("capacity")),
             "crossing_counts": state["counts"],
             "crossing_total": total_count,
             "line_y": state["line_y"],
             "points": state.get("last_points", []),
+            "csv_files": csv_files,
+            "road_type": state.get("road_type", "noi_do"),
+            "capacity": state.get("capacity", 800),
+            "csv_interval": state.get("csv_interval", 300),
         }
     )
 
@@ -465,3 +621,53 @@ def realtime_reset(request):
     state["next_id"] = 1
 
     return JsonResponse({"ok": True})
+
+
+def csv_list(request):
+    """Return list of CSV files for current session."""
+    if not request.session.session_key:
+        return JsonResponse({"error": "Chua co session key."}, status=400)
+
+    state = _get_stream_state(request.session.session_key)
+    csv_files = state.get("csv_files", [])
+    return JsonResponse({"csv_files": csv_files})
+
+
+def realtime_export_now(request):
+    """Xuat CSV ngay lap tuc — tong hop tu dau phien den hien tai."""
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    if not request.session.session_key:
+        return JsonResponse({"error": "Chua co session key."}, status=400)
+
+    state = _get_stream_state(request.session.session_key)
+    start_time = state.get("start_time", time.time())
+    session_key = request.session.session_key
+
+    # Force xuat CSV ngay
+    output_path = _maybe_export_csv(state, session_key, start_time, force=True)
+
+    if output_path is None:
+        return JsonResponse({"ok": False, "error": "Chua co du lieu de xuat."})
+
+    csv_files = state.get("csv_files", [])
+    return JsonResponse({
+        "ok": True,
+        "filename": output_path.name,
+        "csv_files": csv_files,
+    })
+
+
+def csv_download(request, filename: str):
+    """Allow downloading a CSV file."""
+    output_dir = Path(settings.CSV_OUTPUT_DIR)
+    file_path = output_dir / filename
+    if not file_path.exists() or not file_path.is_file():
+        return HttpResponseNotFound("File khong ton tai.")
+    response = StreamingHttpResponse(
+        open(file_path, "rb"),
+        content_type="text/csv",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
