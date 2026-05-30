@@ -93,4 +93,31 @@ POWERBI_PUSH_INTERVAL_SECONDS = int(os.getenv("POWERBI_PUSH_INTERVAL_SECONDS", "
 STATS_WRITE_INTERVAL_SECONDS = int(os.getenv("STATS_WRITE_INTERVAL_SECONDS", "300"))
 STATS_OUTPUT_DIR = os.getenv("STATS_OUTPUT_DIR", str(MEDIA_ROOT / "results"))
 
+CSV_EXPORT_INTERVAL_CHOICES = [
+    (60, "1 phut"),
+    (120, "2 phut"),
+    (300, "5 phut"),
+    (600, "10 phut"),
+    (900, "15 phut"),
+    (1800, "30 phut"),
+]
+CSV_EXPORT_INTERVAL_SECONDS_DEFAULT = 300
+CSV_EXPORT_INTERVAL_SECONDS = int(os.getenv("CSV_EXPORT_INTERVAL_SECONDS", "300"))
+CSV_OUTPUT_DIR = os.getenv("CSV_OUTPUT_DIR", str(MEDIA_ROOT / "csv_exports"))
+
+DEFAULT_ROAD_TYPE = "noi_do"
+
+ROAD_TYPE_CAPACITY = {
+    "cao_toc": 2000,
+    "quoc_lo": 1400,
+    "noi_do": 800,
+    "hem": 400,
+}
+ROAD_TYPE_LABELS = {
+    "cao_toc": "Cao toc",
+    "quoc_lo": "Quoc lo",
+    "noi_do": "Duong noi do",
+    "hem": "Hem",
+}
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

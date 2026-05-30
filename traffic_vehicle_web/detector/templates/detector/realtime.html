@@ -179,6 +179,25 @@
             transform: translateY(-2px) scale(1.01);
             box-shadow: 0 12px 24px rgba(255, 123, 87, 0.35);
         }
+        select {
+            padding: 12px 14px;
+            border: 1px dashed rgba(126, 232, 250, 0.6);
+            border-radius: 12px;
+            background: rgba(9, 19, 22, 0.8);
+            color: var(--ink);
+            font-size: 0.95rem;
+            font-family: inherit;
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237ee8fa' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+        }
+        select option {
+            background: #0b1517;
+            color: var(--ink);
+        }
         .note {
             font-size: 0.85rem;
             color: rgba(246, 243, 236, 0.55);
@@ -269,6 +288,24 @@
                 <div class="hero-card">
                     <form class="form-grid" method="post" enctype="multipart/form-data">
                         {% csrf_token %}
+                        <!-- Loai duong -->
+                        <label for="road-type">Loai duong</label>
+                        <select id="road-type" name="road_type">
+                            {% for key, label in road_types.items %}
+                                <option value="{{ key }}" {% if key == selected_road_type %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="note">Muc luu luong duoc tinh dua tren kha nang thong xe cua loai duong da chon.</div>
+
+                        <!-- Chu ky xuat CSV -->
+                        <label for="csv-interval">Chu ky xuat CSV</label>
+                        <select id="csv-interval" name="csv_interval">
+                            {% for value, label in csv_intervals %}
+                                <option value="{{ value }}" {% if value == selected_csv_interval %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="note">File CSV se duoc xuat theo chu ky da chon trong qua trinh stream.</div>
+
                         <label for="video-upload">Upload video (mp4, mov, avi)</label>
                         <input id="video-upload" type="file" name="video" accept="video/*" />
 
@@ -289,6 +326,8 @@
                             <span id="line-value">60%</span>
                         </div>
                         <div class="note">Keo thanh truot de thay doi vi tri vach dem.</div>
+                        <button type="button" id="export-now">Xuat tong CSV ngay</button>
+                        <div class="note" id="export-status"></div>
                         <button type="button" id="reset-counts">Reset dem</button>
                         <div class="note" id="reset-status"></div>
                     </div>
@@ -309,20 +348,24 @@
                     </div>
                     <div class="chart-grid">
                         <div class="video-card">
-                            <h3>Thong ke theo loai</h3>
+                            <h3>So luot qua vach (tich luy)</h3>
                             <canvas id="count-chart" width="480" height="240"></canvas>
-                            <div id="count-list" class="note"></div>
+                            <h3>Thong ke theo loai</h3><div id="count-list" class="note"></div>
                         </div>
                         <div class="video-card">
                             <h3>Tong luot theo thoi gian</h3>
                             <canvas id="trend-chart" width="480" height="240"></canvas>
-                            <div class="note">Cap nhat theo tung giay (window 60s).</div>
+                            <div class="note">Cap nhat theo tung giay (window 60s) - so luong qua vach.</div>
                         </div>
                         <div class="video-card">
                             <h3>Mat do xuat hien (heatmap)</h3>
                             <canvas id="heatmap" width="480" height="240"></canvas>
                             <div class="note">Bieu do duoi khung; day la tong hop vi tri tu khung gan nhat.</div>
                         </div>
+                    </div>
+                    <div class="video-card" style="margin-top:16px;">
+                        <h3>File CSV xuat ra (moi 5 phut)</h3>
+                        <div id="csv-list-container" class="note">Dang cho du lieu... (xuat moi {% widthratio selected_csv_interval 60 1 %} phut)</div>
                     </div>
                 </section>
             {% endif %}
@@ -342,7 +385,11 @@
         const heatmapCtx = heatmap ? heatmap.getContext("2d") : null;
         const resetButton = document.getElementById("reset-counts");
         const resetStatus = document.getElementById("reset-status");
+        const exportButton = document.getElementById("export-now");
+        const exportStatus = document.getElementById("export-status");
         const trendData = [];
+        const csvContainer = document.getElementById("csv-list-container");
+        let csvIntervalMin = {{ selected_csv_interval|default:300 }} / 60;
 
         function getCookie(name) {
             const value = `; ${document.cookie}`;
@@ -386,6 +433,31 @@
                 pollStats();
             } catch (err) {
                 resetStatus.textContent = "Khong reset duoc. Thu lai.";
+            }
+        }
+
+        async function exportNow() {
+            if (!exportStatus) return;
+            exportStatus.textContent = "Dang xuat...";
+            try {
+                const response = await fetch("/realtime/export-now/", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                    },
+                    body: JSON.stringify({}),
+                });
+                const data = await response.json();
+                if (!data.ok) {
+                    exportStatus.textContent = data.error || "Khong xuat duoc.";
+                    return;
+                }
+                exportStatus.textContent = "Da xuat: " + data.filename;
+                // Refresh danh sach CSV
+                pollStats();
+            } catch (err) {
+                exportStatus.textContent = "Loi ket noi. Thu lai.";
             }
         }
 
@@ -478,16 +550,47 @@
                 const response = await fetch("/realtime/stats/");
                 if (!response.ok) return;
                 const data = await response.json();
-                const counts = data.counts || {};
-                countList.textContent = Object.entries(counts)
-                    .map(([key, value]) => `${key}: ${value}`)
-                    .join(" | ");
-                drawChart(counts);
-                drawTrend(data.total || 0);
+                // Use crossing_counts (so luong qua vach tich luy) instead of per-frame counts
+                const crossingCounts = data.crossing_counts || {};
+                const crossingTotal = data.crossing_total || 0;
+                countList.textContent = "Tong qua vach: " + crossingTotal + " | " +
+                    Object.entries(crossingCounts)
+                        .map(([key, value]) => `${key}: ${value}`)
+                        .join(" | ");
+                drawChart(crossingCounts);
+                drawTrend(crossingTotal);
                 drawHeatmap(data.points || []);
+
+                // Cap nhat csv_interval tu API de hien thi dung so phut
+                if (data.csv_interval) {
+                    csvIntervalMin = data.csv_interval / 60;
+                }
+                // Update CSV file list
+                updateCsvList(data.csv_files || []);
             } catch (err) {
                 // ignore polling errors
             }
+        }
+
+        function updateCsvList(csvFiles) {
+            if (!csvContainer) return;
+            if (csvFiles.length === 0) {
+                csvContainer.innerHTML = "Chua co file CSV nao. File se duoc xuat moi " + csvIntervalMin + " phut.";
+                return;
+            }
+            let html = '<ul style="list-style:none;padding:0;margin:0;">';
+            csvFiles.forEach(function(filename) {
+                html += '<li style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;">';
+                html += '<span style="color:#7ee8fa;">' + filename + '</span>';
+                html += '<a href="/realtime/csv-download/' + encodeURIComponent(filename) + '/" ';
+                html += 'style="display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:1px solid rgba(126,232,250,0.5);color:#7ee8fa;text-decoration:none;font-weight:600;transition:all 0.2s ease;" ';
+                html += 'onmouseover="this.style.background=\'rgba(126,232,250,0.1)\';" ';
+                html += 'onmouseout="this.style.background=\'transparent\';">';
+                html += 'Tai xuong</a>';
+                html += '</li>';
+            });
+            html += '</ul>';
+            csvContainer.innerHTML = html;
         }
 
         if (slider) {
@@ -497,6 +600,10 @@
 
         if (resetButton) {
             resetButton.addEventListener("click", resetCounts);
+        }
+
+        if (exportButton) {
+            exportButton.addEventListener("click", exportNow);
         }
 
         if (countList) {
