@@ -172,12 +172,22 @@ def _maybe_export_csv(state: dict, session_key: str, start_time: float, force: b
     counts = state.get("counts", {})
     level = _traffic_level(total, state.get("capacity"))
     export_time_str = export_dt.strftime("%Y-%m-%d %H:%M:%S")
+    road_label = ROAD_TYPE_LABELS.get(state.get("road_type", "noi_do"), "Khong ro")
+    interval_label = f"{int(state.get('csv_interval', 300) // 60)}phut"
     with open(output_path, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
-        # Flat table format — Power BI friendly
-        writer.writerow(["Thoi gian", "Loai phuong tien", "So luong qua vach", "Tong cong", "Muc luu luong"])
-        for label in CLASS_NAMES.values():
-            writer.writerow([export_time_str, label, counts.get(label, 0), total, level])
+        # Wide format: 1 dong = 1 lan xuat, moi loai xe 1 cot — Power BI ve 1 bieu do duoc ngay
+        writer.writerow([
+            "Thoi gian", "Tong thoi gian", "Chu ky xuat",
+            "car", "bus", "truck", "motor", "bike",
+            "Tong cong", "Muc luu luong", "Loai duong", "Nang luc duong",
+        ])
+        writer.writerow([
+            export_time_str, f"{total_min} phut", interval_label,
+            counts.get("car", 0), counts.get("bus", 0), counts.get("truck", 0),
+            counts.get("motor", 0), counts.get("bike", 0),
+            total, level, road_label, state.get("capacity", 800),
+        ])
 
     state["last_csv_export"] = now
     state["csv_files"] = state.get("csv_files", []) + [filename]
